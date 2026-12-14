@@ -1,0 +1,9 @@
+schema_version = "1.0.0"
+id = "jdc_tools"
+version = "0.1.0"
+name = "JDC Tools"
+tagline = "Create configurable meshes for fabrication"
+maintainer = "JDC Tools contributors"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]

@@ -1,2 +1,54 @@
-# jdc-blender-tools
-Some blender stuff
+# JDC Tools
+
+A modular Blender extension for creating configurable meshes. The first tool generates a propeller with a twisted shaft bore through the hub, blades, an outer rim, and openings between the blades.
+
+## Install and use
+
+Requires Blender 4.2 or newer (currently tested in Blender 5.3). Build the ZIP as described below, then in Blender open **Edit → Preferences → Get Extensions**, use the upper-right menu and choose **Install from Disk**, and select the ZIP. Enable the extension if needed.
+
+In the 3D Viewport, open the sidebar with **N**, select **JDC Tools**, choose **Propeller**, adjust its settings and click **Generate Propeller**. The new object is created at the 3D cursor. Each press creates a new object; changing settings does not modify existing objects. Use Blender's STL exporter when needed.
+
+Dimensions are in Blender units, interpreted as millimeters for the shaft bore: its fixed profile is taken from `shaft_profile.obj` and rotates one full turn per 50 units of height, counterclockwise looking down the positive Z axis. The bore twist is independent of Vertical Rotation. For a millimeter-scale design, either treat one unit as one millimeter consistently when exporting, or configure scene and export units appropriately. Angles are displayed using Blender's angle controls. **Vertical Rotation** twists the cross-section through the height; **Profile Twist** curves the blades across their radius. Custom Twist Start controls where profile twist begins; Twist Blades Only instead uses the blade ends as its range. Resolution controls affect detail and mesh size. Some combinations cannot form a valid profile and report an error.
+
+## Build and share
+
+Run the rebuild script from any directory:
+
+```sh
+/path/to/jdc-blender-tools/rebuild.sh
+```
+
+From the project directory, use `./rebuild.sh`. It validates the manifest, runs the Blender smoke tests, and builds `build/jdc-tools-<version>.zip` only if those checks pass. It uses `blender` from your PATH; set `BLENDER=/path/to/blender` to select another executable. The version comes from `extension/blender_manifest.toml`.
+
+Install the resulting ZIP in a clean Blender profile and exercise the tool before distributing it. Blender's extension builder excludes development artifacts. The extension uses Blender's built-in Python API and has no external Python dependencies. The manifest targets Blender 4.2+, but test each Blender version and operating system you plan to support before claiming compatibility.
+
+The extension manifest currently declares GPL-3.0-or-later, with the license included in the package. Confirm that this license and the maintainer information match your intentions before publishing. See Blender's [extension documentation](https://docs.blender.org/manual/en/5.3/advanced/extensions/getting_started.html) for publishing and manifest details.
+
+## Versioning
+
+The `version` field in `extension/blender_manifest.toml` is the source of truth. Use numeric `MAJOR.MINOR.PATCH` versions: increment the patch for fixes, the minor version for new capabilities, and the major version for incompatible changes. While the extension is in `0.x`, expect features and behavior to evolve; note breaking changes in release notes. Before sharing a release, update the manifest, run `./rebuild.sh`, test the resulting ZIP in Blender, and tag the corresponding Git commit (for example, `v0.2.0`). Avoid distributing different builds under the same version.
+
+## Development
+
+```text
+extension/
+  blender_manifest.toml     Extension metadata
+  __init__.py               Shared sidebar, tool selector, and registration
+  propeller/
+    geometry.py             Profile construction and mesh extrusion
+    shaft_profile.py        Normalized shaft outline, in millimeters
+    ui.py                   Blender properties, operator, and panel
+    __init__.py             Propeller registration
+tests/
+  blender_smoke.py          Blender integration and mesh checks
+```
+
+Add future capabilities as sibling packages under `extension/`, with their own registration and UI, then add them to the shared tool selector in `extension/__init__.py`. Geometry code is independent of `bpy`; the Blender operator supplies Blender's triangulator. The current generation parameters are intentionally local to the propeller tool and can evolve, including for a future axle.
+
+Run the integration smoke tests using Blender:
+
+```sh
+blender -b -t 1 --factory-startup --python-exit-code 1 --python tests/blender_smoke.py
+```
+
+The test checks registration, a few parameter combinations, closed manifold edges, nondegenerate faces, and outward volume. It does not establish printability for every parameter combination; inspect designs in Blender and your slicer before use.
