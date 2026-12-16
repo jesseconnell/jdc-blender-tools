@@ -494,3 +494,67 @@ def extrude_profile(outer, holes, height, vertical_steps, rotation, triangulate,
         for a, b in boundaries:
             faces.extend(((lower+a, lower+b, upper+b), (lower+a, upper+b, upper+a)))
     return vertices, faces
+
+
+def revolve_profile(profile, radius_scale, height_scale, segments=64, closed=True):
+    """Revolve an ordered (radius, height) profile into a surface."""
+    if radius_scale <= 0 or height_scale <= 0:
+        raise ValueError("Profile scales must be positive")
+    vertices = [(r * radius_scale * math.cos(math.tau * (i + 0.5) / segments),
+                 r * radius_scale * math.sin(math.tau * (i + 0.5) / segments),
+                 z * height_scale)
+                for r, z in profile for i in range(segments)]
+    faces = []
+    count = len(profile) if closed else len(profile) - 1
+    for j in range(count):
+        k = (j + 1) % len(profile)
+        for i in range(segments):
+            n = (i + 1) % segments
+            faces.append((j*segments+i, j*segments+n, k*segments+n, k*segments+i))
+    return vertices, faces
+
+
+def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch, triangulate, segments=64):
+    """Create one closed mesh joining a lathed handle to a twisted axle."""
+    if min(radius, handle_height, axle_height, pitch) <= 0:
+        raise ValueError("Handle and shaft dimensions must be positive")
+    scale = radius / 4.0
+    vertices, faces = revolve_profile(handle, scale, handle_height / 40.0, segments, False)
+    faces.append(tuple(reversed(range(segments))))
+    # Tessellate the annular shoulder, retaining the exact boundary vertices.
+    ring = [(vertices[(len(handle)-1)*segments+i][0],
+             vertices[(len(handle)-1)*segments+i][1]) for i in range(segments)]
+    outline = [(x*scale, y*scale) for x, y in axle]
+    # Remove points on straight runs before tessellation to avoid degenerate caps.
+    while True:
+        kept = []
+        for i, b in enumerate(outline):
+            a, c = outline[i-1], outline[(i+1) % len(outline)]
+            cross = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0])
+            if abs(cross) > 1e-10 or (b[0]-a[0])*(c[0]-b[0]) + (b[1]-a[1])*(c[1]-b[1]) < 0:
+                kept.append(b)
+        if len(kept) == len(outline):
+            break
+        outline = kept
+    area = sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(outline, outline[1:]+outline[:1]))
+    if area < 0:
+        outline.reverse()
+    shoulder = [ring, list(reversed(outline))]
+    steps = max(1, math.ceil(axle_height / pitch * 72))
+    start = len(vertices)
+    for layer in range(steps+1):
+        z = axle_height * layer / steps
+        angle = math.tau * z / pitch
+        c, s = math.cos(angle), math.sin(angle)
+        vertices.extend((c*x-s*y, s*x+c*y, handle_height+z) for x,y in outline)
+    n = len(outline)
+    mapping = list(range((len(handle)-1)*segments, len(handle)*segments)) + [start+i for i in reversed(range(n))]
+    faces.extend(tuple(mapping[i] for i in tri) for tri in triangulate(shoulder))
+    for layer in range(steps):
+        for i in range(n):
+            j = (i+1) % n
+            a, b = start+layer*n+i, start+layer*n+j
+            faces.append((a, b, b+n, a+n))
+    cap = list(triangulate([outline]))
+    faces.extend(tuple(start+steps*n+i for i in tri) for tri in cap)
+    return vertices, faces

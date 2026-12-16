@@ -35,7 +35,30 @@ for twist, rotation, blades in ((0, 0, 3), (0.2, 0.3, 5), (-0.1, -0.2, 4)):
     assert (top.co.x-tx)**2 + (top.co.y-ty)**2 + (top.co.z-p.height)**2 < 1e-8
     bm.free()
     bpy.data.objects.remove(obj, do_unlink=True)
+p.make_handle = True
+p.make_pusher = True
+p.bore_radius, p.bore_pitch = 5, 70
+p.handle_height, p.axle_height = 50, 30
+assert bpy.ops.jdc_tools.generate_propeller() == {'FINISHED'}
+assert {obj.name for obj in bpy.context.selected_objects} == {"Propeller", "Handle and Shaft", "Pusher"}
+for obj in bpy.context.selected_objects:
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    assert all(e.is_manifold for e in bm.edges)
+    assert all(f.calc_area() > 1e-12 for f in bm.faces)
+    assert bm.calc_volume(signed=True) > 0
+    bm.free()
+    bpy.data.objects.remove(obj, do_unlink=True)
 extension.unregister()
 assert not hasattr(bpy.types.Scene, 'jdc_tools_propeller')
 assert not hasattr(bpy.types.WindowManager, 'jdc_tools_active_tool')
 print('Propeller smoke tests passed')
+
+from extension.propeller.shaft_profile import AXLE_PROFILE
+
+print("x = (")
+for x,y in sorted(AXLE_PROFILE, key=lambda p: math.atan2(p[1],p[0])):
+    print(f"    ({x:.6f},{y:.6f}),")
+print(")")
+
+
