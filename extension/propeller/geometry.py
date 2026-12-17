@@ -374,7 +374,8 @@ def generate_profile(**kwargs):
     return wheel.outer_ring_points(opening), holes
 
 
-def extrude_profile(outer, holes, height, vertical_steps, rotation, triangulate, bore=None, bore_pitch=50.0):
+def extrude_profile(outer, holes, height, vertical_steps, rotation, triangulate, bore=None, bore_pitch=50.0,
+                    skip_tessellation=frozenset(), boundary_groups=None):
     """Extrude oriented loops; triangulate receives loops and returns index triples."""
     if not math.isfinite(height) or height <= 0:
         raise ValueError("Height must be finite and positive")
@@ -474,7 +475,14 @@ def extrude_profile(outer, holes, height, vertical_steps, rotation, triangulate,
             angle = shaft_angle if i >= bore_start else blade_angle
             c, sn = math.cos(angle), math.sin(angle)
             vertices.append((c*x - sn*y, sn*x + c*y, z))
-    bottom = cap_triangles(loops)
+    if boundary_groups is not None:
+        offset = 0
+        for i, loop in enumerate(loops):
+            name = "outer" if i == 0 else ("bore" if bore and i == len(loops)-1 else f"opening_{i}")
+            for region, base in (("propeller_bottom", 0), ("propeller_top", n * vertical_steps)):
+                boundary_groups[f"{region}_{name}"] = list(range(base + offset, base + offset + len(loop)))
+            offset += len(loop)
+    bottom = [] if "propeller_bottom" in skip_tessellation else cap_triangles(loops)
     top_points = vertices[-n:]
     top_loops = []
     offset = 0
@@ -483,7 +491,8 @@ def extrude_profile(outer, holes, height, vertical_steps, rotation, triangulate,
         offset += len(loop)
     # Blender's float tessellator can lose a boundary edge at particular
     # orientations. A rigid rotation preserves topology and avoids that case.
-    for attempt in range(12):
+    top = []
+    for attempt in range(0 if "propeller_top" in skip_tessellation else 12):
         angle = attempt * 0.113
         c, sn = math.cos(angle), math.sin(angle)
         trial = [[(c*x-sn*y, sn*x+c*y) for x, y in loop] for loop in top_loops]
@@ -520,7 +529,8 @@ def revolve_profile(profile, radius_scale, height_scale, segments=64, closed=Tru
     return vertices, faces
 
 
-def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch, triangulate, segments=64):
+def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch, triangulate, segments=64,
+                         skip_tessellation=frozenset(), boundary_groups=None):
     """Create one closed mesh joining a lathed handle to a twisted axle."""
     if min(radius, handle_height, axle_height, pitch) <= 0:
         raise ValueError("Handle and shaft dimensions must be positive")
@@ -567,13 +577,18 @@ def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch
                         for x,y in outline)
     n = len(outline)
     mapping = list(range((len(handle)-1)*segments, len(handle)*segments)) + [start+i for i in reversed(range(n))]
-    faces.extend(tuple(mapping[i] for i in tri) for tri in triangulate(shoulder))
+    if boundary_groups is not None:
+        boundary_groups["handle_shoulder_outer"] = mapping[:segments]
+        boundary_groups["handle_shoulder_inner"] = mapping[segments:]
+        boundary_groups["shaft_tip"] = list(range(start + steps*n, start + (steps+1)*n))
+    if "handle_shoulder" not in skip_tessellation:
+        faces.extend(tuple(mapping[i] for i in tri) for tri in triangulate(shoulder))
     for layer in range(steps):
         for i in range(n):
             j = (i+1) % n
             a, b = start+layer*n+i, start+layer*n+j
             faces.append((a, b, b+n, a+n))
-    cap = list(triangulate([outline]))
+    cap = [] if "shaft_tip" in skip_tessellation else list(triangulate([outline]))
     faces.extend(tuple(start+steps*n+i for i in tri) for tri in cap)
     return vertices, faces
 
@@ -607,13 +622,25 @@ class PropellerParameters:
     twist_spokes_only: bool = False
 
 
-def generate_parts(p, triangulate):
+TESSELLATION_REGIONS = frozenset({"propeller_bottom", "propeller_top", "handle_shoulder", "shaft_tip"})
+
+
+def generate_parts(p, triangulate, *, skip_tessellation=frozenset(), boundary_groups=None):
     """Return (name, vertices, faces, z_offset) for each requested part.
 
     triangulate accepts loops of 2D points and returns triples of indices into
     the concatenated loops, matching Blender's tessellate_polygon interface.
     Angles are in radians. The caller applies z_offset and object transforms.
+    skip_tessellation may contain propeller_bottom, propeller_top,
+    handle_shoulder, and shaft_tip. These regions remain open. If supplied,
+    boundary_groups is populated with vertex-index lists per part and loop.
     """
+    if set(skip_tessellation) - TESSELLATION_REGIONS:
+        raise ValueError("Unknown tessellation region")
+    propeller_groups = {} if boundary_groups is not None else None
+    handle_groups = {} if boundary_groups is not None else None
+    if boundary_groups is not None:
+        boundary_groups.clear()
     outer, holes = generate_profile(
         inside_radius=p.inside_radius, outside_radius=p.outside_radius,
         inside_fillet_radius=p.inside_fillet_radius,
@@ -627,12 +654,18 @@ def generate_parts(p, triangulate):
     vertices, faces = extrude_profile(outer, holes, p.height, p.vertical_steps,
                                       p.rotation, triangulate,
                                       bore=[Point(x*p.bore_radius/4, y*p.bore_radius/4) for x, y in SHAFT_PROFILE],
-                                      bore_pitch=p.bore_pitch)
+                                      bore_pitch=p.bore_pitch, skip_tessellation=skip_tessellation,
+                                      boundary_groups=propeller_groups)
     objects = [("Propeller", vertices, faces, 0)]
+    if boundary_groups is not None:
+        boundary_groups["Propeller"] = propeller_groups
     if p.make_handle:
         v, f = make_handle_and_axle(HANDLE_PROFILE, AXLE_PROFILE, p.bore_radius,
-                                   p.handle_height, p.axle_height, p.bore_pitch, triangulate)
+                                   p.handle_height, p.axle_height, p.bore_pitch, triangulate,
+                                   skip_tessellation=skip_tessellation, boundary_groups=handle_groups)
         objects.append(("Handle and Shaft", v, f, 0))
+        if boundary_groups is not None:
+            boundary_groups["Handle and Shaft"] = handle_groups
     if p.make_pusher:
         v, f = revolve_profile(PUSHER_PROFILE, p.bore_radius/4, p.handle_height/40)
         objects.append(("Pusher", v, f, p.handle_height - max(z for _, z in PUSHER_PROFILE) * p.handle_height/40))

@@ -5,7 +5,14 @@ import bmesh
 from bpy.props import BoolProperty, FloatProperty, IntProperty
 from mathutils.geometry import tessellate_polygon
 from dataclasses import fields
-from .geometry import PropellerParameters, generate_parts
+from .geometry import PropellerParameters, generate_parts, TESSELLATION_REGIONS
+
+# Add region names here to leave those tessellated surfaces open for inspection.
+# Choices: propeller_bottom, propeller_top, handle_shoulder, shaft_tip.
+# Use TESSELLATION_REGIONS to skip every region.
+SKIP_TESSELLATION = TESSELLATION_REGIONS
+# = frozenset({"propeller_top", "handle_shoulder"})
+
 
 
 class PropellerSettings(bpy.types.PropertyGroup):
@@ -46,7 +53,10 @@ class JDCTOOLS_OT_generate_propeller(bpy.types.Operator):
         try:
             params = PropellerParameters(**{field.name: getattr(p, field.name)
                                             for field in fields(PropellerParameters)})
-            objects = generate_parts(params, tessellate_polygon)
+            boundary_groups = {}
+            objects = generate_parts(params, tessellate_polygon,
+                                     skip_tessellation=SKIP_TESSELLATION,
+                                     boundary_groups=boundary_groups)
         except (ValueError, ArithmeticError) as exc:
             self.report({'ERROR'}, f"Cannot generate propeller: {exc}")
             return {'CANCELLED'}
@@ -63,6 +73,9 @@ class JDCTOOLS_OT_generate_propeller(bpy.types.Operator):
             bm.free()
             created = bpy.data.objects.new(name, mesh)
             context.collection.objects.link(created)
+            for group_name, indices in boundary_groups.get(name, {}).items():
+                group = created.vertex_groups.new(name=group_name)
+                group.add(indices, 1.0, 'REPLACE')
             created.location = context.scene.cursor.location
             created.location.z += z_offset
             created.select_set(True)

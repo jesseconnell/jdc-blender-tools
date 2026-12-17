@@ -7,6 +7,35 @@ import bmesh
 import extension
 import math
 from extension.propeller.shaft_profile import SHAFT_PROFILE
+from extension.propeller import ui
+
+def check_mesh(obj):
+    """Check closed surfaces and exactly the configured open boundary loops."""
+    selected_groups = [group for group in obj.vertex_groups
+                       if any(group.name == region or group.name.startswith(region + "_")
+                              for region in ui.SKIP_TESSELLATION)]
+    memberships = {group.index: {v.index for v in obj.data.vertices
+                                  if any(g.group == group.index for g in v.groups)}
+                   for group in selected_groups}
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for edge in bm.edges:
+        if edge.is_manifold:
+            continue
+        assert edge.is_boundary, 'unexpected non-manifold edge'
+        assert any(all(vertex.index in members for vertex in edge.verts)
+                   for members in memberships.values()), 'unexpected open boundary'
+    for members in memberships.values():
+        assert members, 'empty boundary group'
+        for vertex in bm.verts:
+            if vertex.index in members:
+                assert sum(e.is_boundary and all(v.index in members for v in e.verts)
+                           for e in vertex.link_edges) == 2, 'boundary loop is incomplete'
+    assert all(f.calc_area() > 1e-12 for f in bm.faces), 'degenerate face'
+    if not selected_groups:
+        assert bm.calc_volume(signed=True) > 0, 'incorrect winding or zero volume'
+    bm.free()
+
 
 extension.register()
 wm = bpy.context.window_manager
@@ -20,11 +49,7 @@ for twist, rotation, blades in ((0, 0, 3), (0.2, 0.3, 5), (-0.1, -0.2, 4)):
     p.vertical_steps = 3
     assert bpy.ops.jdc_tools.generate_propeller() == {'FINISHED'}
     obj = bpy.context.active_object
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    assert all(e.is_manifold for e in bm.edges), 'mesh has non-manifold edges'
-    assert all(f.calc_area() > 1e-12 for f in bm.faces), 'degenerate face'
-    assert bm.calc_volume(signed=True) > 0, 'incorrect winding or zero volume'
+    check_mesh(obj)
     # Locate a known shaft point at the bottom and confirm its top position.
     x, y = SHAFT_PROFILE[0]
     bottom = min(obj.data.vertices, key=lambda v: (v.co.x-x)**2 + (v.co.y-y)**2 + v.co.z**2)
@@ -33,7 +58,6 @@ for twist, rotation, blades in ((0, 0, 3), (0.2, 0.3, 5), (-0.1, -0.2, 4)):
     tx, ty = math.cos(angle)*x-math.sin(angle)*y, math.sin(angle)*x+math.cos(angle)*y
     top = min(obj.data.vertices, key=lambda v: (v.co.x-tx)**2 + (v.co.y-ty)**2 + (v.co.z-p.height)**2)
     assert (top.co.x-tx)**2 + (top.co.y-ty)**2 + (top.co.z-p.height)**2 < 1e-8
-    bm.free()
     bpy.data.objects.remove(obj, do_unlink=True)
 p.make_handle = True
 p.make_pusher = True
@@ -52,12 +76,7 @@ for obj in bpy.context.selected_objects:
             radii.append(max(ring))
         for actual, factor in zip(radii, (1, 0.9609375, 0.875, 0.7890625, 0.75)):
             assert math.isclose(actual / radii[0], factor, rel_tol=1e-5)
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    assert all(e.is_manifold for e in bm.edges)
-    assert all(f.calc_area() > 1e-12 for f in bm.faces)
-    assert bm.calc_volume(signed=True) > 0
-    bm.free()
+    check_mesh(obj)
     bpy.data.objects.remove(obj, do_unlink=True)
 extension.unregister()
 assert not hasattr(bpy.types.Scene, 'jdc_tools_propeller')
