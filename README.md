@@ -2,6 +2,8 @@
 
 A modular Blender extension for creating configurable meshes. The first tool generates a propeller with a twisted shaft bore through the hub, blades, an outer rim, and openings between the blades.
 
+Much of this extension was developed with assistance from OpenAI Codex, under my direction and review.
+
 ## Install and use
 
 Requires Blender 4.2 or newer (currently tested in Blender 5.3). Build the ZIP as described below, then in Blender open **Edit → Preferences → Get Extensions**, use the upper-right menu and choose **Install from Disk**, and select the ZIP. Enable the extension if needed.
@@ -24,7 +26,11 @@ From the project directory, use `./rebuild.sh`. It validates the manifest, runs 
 
 Install the resulting ZIP in a clean Blender profile and exercise the tool before distributing it. Blender's extension builder excludes development artifacts. The extension uses Blender's built-in Python API and has no external Python dependencies. The manifest targets Blender 4.2+, but test each Blender version and operating system you plan to support before claiming compatibility.
 
-The extension manifest currently declares GPL-3.0-or-later, with the license included in the package. Confirm that this license and the maintainer information match your intentions before publishing. See Blender's [extension documentation](https://docs.blender.org/manual/en/5.3/advanced/extensions/getting_started.html) for publishing and manifest details.
+## Attribution and license
+
+The propeller design is adapted from [Flying Copter Toy](https://www.thingiverse.com/thing:6950389) by [Dnnyboy_11 (Daniel Moore)](https://www.thingiverse.com/Dnnyboy_11/designs), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The handle base and pusher profile points were copied; the shaft shape was modified and incorporated into a parametric generator. See [design attribution and licensing](extension/ATTRIBUTION.md) for details and sharing guidance.
+
+The adapted design and generated models are offered under CC BY-SA 4.0. The extension code is licensed under [GPL version 3 only](extension/LICENSE).
 
 ## Versioning
 

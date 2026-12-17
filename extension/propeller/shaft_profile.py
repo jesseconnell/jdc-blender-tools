@@ -1,6 +1,8 @@
 """Shaft outline in the XY plane, in millimeters, counterclockwise.
 
-Extracted from the connected edge loop in shaft_profile.obj (OBJ X, -Z).
+Profile coordinates include material adapted from the Thingiverse design cited in
+../ATTRIBUTION.md. The handle and pusher profiles were copied from the original;
+the shaft and blade shapes were modified. See that file for license details.
 """
 
 SHAFT_PROFILE = (

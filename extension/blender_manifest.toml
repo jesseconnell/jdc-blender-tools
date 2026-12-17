@@ -6,4 +6,4 @@ tagline = "Create configurable meshes for fabrication"
 maintainer = "JDC Tools contributors"
 type = "add-on"
 blender_version_min = "4.2.0"
-license = ["SPDX:GPL-3.0-or-later"]
+license = ["SPDX:GPL-3.0-only"]
