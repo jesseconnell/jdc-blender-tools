@@ -1,5 +1,7 @@
 """Blender controls and object creation for the propeller tool."""
+import json
 import math
+import os
 import bpy
 import bmesh
 from bpy.props import BoolProperty, FloatProperty, IntProperty
@@ -12,6 +14,7 @@ from .geometry import PropellerParameters, generate_parts, TESSELLATION_REGIONS
 # Use TESSELLATION_REGIONS to skip every region.
 SKIP_TESSELLATION = TESSELLATION_REGIONS
 # = frozenset({"propeller_top", "handle_shoulder"})
+SKIP_TESSELLATION = frozenset()
 
 
 
@@ -20,8 +23,7 @@ class PropellerSettings(bpy.types.PropertyGroup):
     bore_pitch: FloatProperty(name="Shaft Pitch", description="Height per full 360-degree turn", default=50, min=0.001)
     make_handle: BoolProperty(name="Generate Handle and Shaft", default=False)
     make_pusher: BoolProperty(name="Generate Pusher", default=False)
-    handle_height: FloatProperty(name="Handle Height", default=40, min=0.001)
-    axle_height: FloatProperty(name="Shaft Length", default=100, min=0.001)
+    handle_height: FloatProperty(name="Handle Height", description="Length of the twisted shaft", default=100, min=0.001)
     height: FloatProperty(name="Height", default=8, min=0.001)
     vertical_steps: IntProperty(name="Vertical Steps", default=40, min=1, max=1000)
     rotation: FloatProperty(name="Vertical Rotation", subtype='ANGLE', default=math.radians(22))
@@ -40,6 +42,70 @@ class PropellerSettings(bpy.types.PropertyGroup):
     use_twist_start: BoolProperty(name="Custom Twist Start", default=False)
     twist_start_radius: FloatProperty(name="Twist Start Radius", default=10, min=0)
     twist_spokes_only: BoolProperty(name="Twist Blades Only", default=False)
+
+
+def defaults_path():
+    """Keep saved defaults in Blender's user configuration, outside blend files."""
+    return os.path.join(bpy.utils.user_resource('CONFIG', path="jdc_blender_tools", create=True),
+                        "propeller_defaults.json")
+
+
+class JDCTOOLS_OT_reset_propeller_defaults(bpy.types.Operator):
+    bl_idname = "jdc_tools.reset_propeller_defaults"
+    bl_label = "Reset to Defaults"
+    bl_description = "Restore saved defaults, or factory defaults if none have been saved"
+    bl_options = {'UNDO'}
+
+    def execute(self, context):
+        settings = context.scene.jdc_tools_propeller
+        try:
+            path = defaults_path()
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as file:
+                    values = json.load(file)
+                if not isinstance(values, dict):
+                    raise ValueError("Expected an object of settings")
+            else:
+                values = {}
+            # Validate before making any changes, including on a corrupt file.
+            for field in fields(PropellerParameters):
+                if field.name in values:
+                    value = values[field.name]
+                    if (type(value) is not field.type and
+                            not (field.type is float and type(value) is int)):
+                        raise ValueError(f"Invalid value for {field.name}")
+                    if isinstance(value, float) and not math.isfinite(value):
+                        raise ValueError(f"Invalid value for {field.name}")
+            for field in fields(PropellerParameters):
+                if field.name in values:
+                    setattr(settings, field.name, values[field.name])
+                else:
+                    settings.property_unset(field.name)
+        except (OSError, ValueError, TypeError) as exc:
+            self.report({'ERROR'}, f"Cannot restore propeller defaults: {exc}")
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class JDCTOOLS_OT_save_propeller_defaults(bpy.types.Operator):
+    bl_idname = "jdc_tools.save_propeller_defaults"
+    bl_label = "Save Current as Defaults"
+    bl_description = "Save current propeller settings for Reset to Defaults"
+
+    def execute(self, context):
+        settings = context.scene.jdc_tools_propeller
+        values = {field.name: getattr(settings, field.name) for field in fields(PropellerParameters)}
+        try:
+            path = defaults_path()
+            temporary = path + ".tmp"
+            with open(temporary, "w", encoding="utf-8") as file:
+                json.dump(values, file, indent=2, allow_nan=False)
+            os.replace(temporary, path)
+        except (OSError, ValueError) as exc:
+            self.report({'ERROR'}, f"Cannot save propeller defaults: {exc}")
+            return {'CANCELLED'}
+        self.report({'INFO'}, "Propeller defaults saved")
+        return {'FINISHED'}
 
 
 class JDCTOOLS_OT_generate_propeller(bpy.types.Operator):
@@ -98,13 +164,15 @@ def draw_propeller(layout, context):
         box.label(text=label)
         for field in fields:
             box.prop(p, field)
-            if field == "make_handle" and (p.make_handle or p.make_pusher):
+            if field == "make_handle" and p.make_handle:
                 box.prop(p, "handle_height")
-                if p.make_handle:
-                    box.prop(p, "axle_height")
             if field == "use_twist_start" and p.use_twist_start:
                 box.prop(p, "twist_start_radius")
+    row = layout.row(align=True)
+    row.operator("jdc_tools.reset_propeller_defaults", icon='LOOP_BACK')
+    row.operator("jdc_tools.save_propeller_defaults", icon='FILE_TICK')
     layout.operator("jdc_tools.generate_propeller", icon='MESH_CIRCLE')
 
 
-CLASSES = (PropellerSettings, JDCTOOLS_OT_generate_propeller)
+CLASSES = (PropellerSettings, JDCTOOLS_OT_reset_propeller_defaults,
+           JDCTOOLS_OT_save_propeller_defaults, JDCTOOLS_OT_generate_propeller)

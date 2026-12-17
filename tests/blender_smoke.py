@@ -62,14 +62,14 @@ for twist, rotation, blades in ((0, 0, 3), (0.2, 0.3, 5), (-0.1, -0.2, 4)):
 p.make_handle = True
 p.make_pusher = True
 p.bore_radius, p.bore_pitch = 5, 70
-p.handle_height, p.axle_height = 50, 30
+p.handle_height = 30
 assert bpy.ops.jdc_tools.generate_propeller() == {'FINISHED'}
 assert {obj.name for obj in bpy.context.selected_objects} == {"Propeller", "Handle and Shaft", "Pusher"}
 for obj in bpy.context.selected_objects:
     if obj.name == "Handle and Shaft":
         # The taper starts 10 units below the tip and follows smoothstep.
         radii = []
-        for z in (70, 72.5, 75, 77.5, 80):
+        for z in (60, 62.5, 65, 67.5, 70):
             ring = [math.hypot(v.co.x, v.co.y) for v in obj.data.vertices
                     if abs(v.co.z - z) < 1e-4]
             assert ring, f"missing shaft layer at {z}"

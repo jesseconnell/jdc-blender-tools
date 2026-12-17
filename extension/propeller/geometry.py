@@ -529,13 +529,14 @@ def revolve_profile(profile, radius_scale, height_scale, segments=64, closed=Tru
     return vertices, faces
 
 
-def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch, triangulate, segments=64,
+def make_handle_and_axle(handle, axle, radius, axle_height, pitch, triangulate, segments=64,
                          skip_tessellation=frozenset(), boundary_groups=None):
     """Create one closed mesh joining a lathed handle to a twisted axle."""
-    if min(radius, handle_height, axle_height, pitch) <= 0:
+    if min(radius, axle_height, pitch) <= 0:
         raise ValueError("Handle and shaft dimensions must be positive")
     scale = radius / 4.0
-    vertices, faces = revolve_profile(handle, scale, handle_height / 40.0, segments, False)
+    vertices, faces = revolve_profile(handle, scale, 1.0, segments, False)
+    handle_top = handle[-1][1]
     faces.append(tuple(reversed(range(segments))))
     # Tessellate the annular shoulder, retaining the exact boundary vertices.
     ring = [(vertices[(len(handle)-1)*segments+i][0],
@@ -573,7 +574,7 @@ def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch
         width = 1.0 - 0.25 * (t * t * (3.0 - 2.0 * t))
         angle = math.tau * z / pitch
         c, s = math.cos(angle), math.sin(angle)
-        vertices.extend((width*(c*x-s*y), width*(s*x+c*y), handle_height+z)
+        vertices.extend((width*(c*x-s*y), width*(s*x+c*y), handle_top+z)
                         for x,y in outline)
     n = len(outline)
     mapping = list(range((len(handle)-1)*segments, len(handle)*segments)) + [start+i for i in reversed(range(n))]
@@ -600,8 +601,7 @@ class PropellerParameters:
     bore_pitch: float = 50
     make_handle: bool = False
     make_pusher: bool = False
-    handle_height: float = 40
-    axle_height: float = 100
+    handle_height: float = 100
     height: float = 8
     vertical_steps: int = 40
     rotation: float = math.radians(22)
@@ -661,12 +661,12 @@ def generate_parts(p, triangulate, *, skip_tessellation=frozenset(), boundary_gr
         boundary_groups["Propeller"] = propeller_groups
     if p.make_handle:
         v, f = make_handle_and_axle(HANDLE_PROFILE, AXLE_PROFILE, p.bore_radius,
-                                   p.handle_height, p.axle_height, p.bore_pitch, triangulate,
+                                   p.handle_height, p.bore_pitch, triangulate,
                                    skip_tessellation=skip_tessellation, boundary_groups=handle_groups)
         objects.append(("Handle and Shaft", v, f, 0))
         if boundary_groups is not None:
             boundary_groups["Handle and Shaft"] = handle_groups
     if p.make_pusher:
-        v, f = revolve_profile(PUSHER_PROFILE, p.bore_radius/4, p.handle_height/40)
-        objects.append(("Pusher", v, f, p.handle_height - max(z for _, z in PUSHER_PROFILE) * p.handle_height/40))
+        v, f = revolve_profile(PUSHER_PROFILE, p.bore_radius/4, 1.0)
+        objects.append(("Pusher", v, f, HANDLE_PROFILE[-1][1] - max(z for _, z in PUSHER_PROFILE)))
     return objects
