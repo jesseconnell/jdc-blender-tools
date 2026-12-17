@@ -1,6 +1,12 @@
 """Propeller profile and mesh generation, independent of Blender."""
 import math
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+if __package__:
+    from .shaft_profile import SHAFT_PROFILE, AXLE_PROFILE, HANDLE_PROFILE, PUSHER_PROFILE
+else:
+    from shaft_profile import SHAFT_PROFILE, AXLE_PROFILE, HANDLE_PROFILE, PUSHER_PROFILE
 
 class Angle(ABC):
     """An angle stored in radians, with a concrete display unit."""
@@ -570,3 +576,64 @@ def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch
     cap = list(triangulate([outline]))
     faces.extend(tuple(start+steps*n+i for i in tri) for tri in cap)
     return vertices, faces
+
+
+@dataclass
+class PropellerParameters:
+    """Inputs for the three-part generator; dimensions use Blender units."""
+    bore_radius: float = 4
+    bore_pitch: float = 50
+    make_handle: bool = False
+    make_pusher: bool = False
+    handle_height: float = 40
+    axle_height: float = 100
+    height: float = 8
+    vertical_steps: int = 40
+    rotation: float = math.radians(22)
+    inside_radius: float = 10
+    outside_radius: float = 80
+    inside_fillet_radius: float = 3
+    outside_fillet_radius: float = 4
+    ring_width: float = 1.3
+    blade_width: float = 1.3
+    num_blades: int = 5
+    outside_points: int = 360
+    inside_points: int = 60
+    fillet_points: int = 7
+    spoke_segments: int = 80
+    twist: float = 0
+    use_twist_start: bool = False
+    twist_start_radius: float = 10
+    twist_spokes_only: bool = False
+
+
+def generate_parts(p, triangulate):
+    """Return (name, vertices, faces, z_offset) for each requested part.
+
+    triangulate accepts loops of 2D points and returns triples of indices into
+    the concatenated loops, matching Blender's tessellate_polygon interface.
+    Angles are in radians. The caller applies z_offset and object transforms.
+    """
+    outer, holes = generate_profile(
+        inside_radius=p.inside_radius, outside_radius=p.outside_radius,
+        inside_fillet_radius=p.inside_fillet_radius,
+        outside_fillet_radius=p.outside_fillet_radius,
+        ring_width=p.ring_width, blade_width=p.blade_width,
+        num_blades=p.num_blades, outside_points=p.outside_points,
+        inside_points=p.inside_points, fillet_points=p.fillet_points,
+        spoke_segments=p.spoke_segments, twist=Radians(p.twist),
+        twist_start_radius=p.twist_start_radius if p.use_twist_start else None,
+        twist_spokes_only=p.twist_spokes_only)
+    vertices, faces = extrude_profile(outer, holes, p.height, p.vertical_steps,
+                                      p.rotation, triangulate,
+                                      bore=[Point(x*p.bore_radius/4, y*p.bore_radius/4) for x, y in SHAFT_PROFILE],
+                                      bore_pitch=p.bore_pitch)
+    objects = [("Propeller", vertices, faces, 0)]
+    if p.make_handle:
+        v, f = make_handle_and_axle(HANDLE_PROFILE, AXLE_PROFILE, p.bore_radius,
+                                   p.handle_height, p.axle_height, p.bore_pitch, triangulate)
+        objects.append(("Handle and Shaft", v, f, 0))
+    if p.make_pusher:
+        v, f = revolve_profile(PUSHER_PROFILE, p.bore_radius/4, p.handle_height/40)
+        objects.append(("Pusher", v, f, p.handle_height - max(z for _, z in PUSHER_PROFILE) * p.handle_height/40))
+    return objects

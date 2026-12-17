@@ -4,8 +4,8 @@ import bpy
 import bmesh
 from bpy.props import BoolProperty, FloatProperty, IntProperty
 from mathutils.geometry import tessellate_polygon
-from .geometry import Point, Radians, generate_profile, extrude_profile, revolve_profile, make_handle_and_axle
-from .shaft_profile import SHAFT_PROFILE, AXLE_PROFILE, HANDLE_PROFILE, PUSHER_PROFILE
+from dataclasses import fields
+from .geometry import PropellerParameters, generate_parts
 
 
 class PropellerSettings(bpy.types.PropertyGroup):
@@ -44,28 +44,9 @@ class JDCTOOLS_OT_generate_propeller(bpy.types.Operator):
     def execute(self, context):
         p = context.scene.jdc_tools_propeller
         try:
-            outer, holes = generate_profile(
-                inside_radius=p.inside_radius, outside_radius=p.outside_radius,
-                inside_fillet_radius=p.inside_fillet_radius,
-                outside_fillet_radius=p.outside_fillet_radius,
-                ring_width=p.ring_width, blade_width=p.blade_width,
-                num_blades=p.num_blades, outside_points=p.outside_points,
-                inside_points=p.inside_points, fillet_points=p.fillet_points,
-                spoke_segments=p.spoke_segments, twist=Radians(p.twist),
-                twist_start_radius=p.twist_start_radius if p.use_twist_start else None,
-                twist_spokes_only=p.twist_spokes_only)
-            vertices, faces = extrude_profile(outer, holes, p.height, p.vertical_steps,
-                                              p.rotation, tessellate_polygon,
-                                              bore=[Point(x*p.bore_radius/4, y*p.bore_radius/4) for x, y in SHAFT_PROFILE],
-                                              bore_pitch=p.bore_pitch)
-            objects = [("Propeller", vertices, faces, 0)]
-            if p.make_handle:
-                v, f = make_handle_and_axle(HANDLE_PROFILE, AXLE_PROFILE, p.bore_radius,
-                                           p.handle_height, p.axle_height, p.bore_pitch, tessellate_polygon)
-                objects.append(("Handle and Shaft", v, f, 0))
-            if p.make_pusher:
-                v, f = revolve_profile(PUSHER_PROFILE, p.bore_radius/4, p.handle_height/40)
-                objects.append(("Pusher", v, f, p.handle_height - max(z for _, z in PUSHER_PROFILE) * p.handle_height/40))
+            params = PropellerParameters(**{field.name: getattr(p, field.name)
+                                            for field in fields(PropellerParameters)})
+            objects = generate_parts(params, tessellate_polygon)
         except (ValueError, ArithmeticError) as exc:
             self.report({'ERROR'}, f"Cannot generate propeller: {exc}")
             return {'CANCELLED'}

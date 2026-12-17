@@ -45,6 +45,8 @@ tests/
 
 Add future capabilities as sibling packages under `extension/`, with their own registration and UI, then add them to the shared tool selector in `extension/__init__.py`. Geometry code is independent of `bpy`; the Blender operator supplies Blender's triangulator. The current generation parameters are intentionally local to the propeller tool and can evolve, including for a future axle.
 
+The shared generator is `extension/propeller/geometry.py`. Outside Blender, add `extension/propeller` to Python's module search path and import `PropellerParameters` and `generate_parts` from `geometry`. Pass a parameter instance and a `triangulate` callback to `generate_parts`; it returns `(name, vertices, faces, z_offset)` tuples. Coordinates are in Blender units and angles are radians. The callback must accept loops of 2D points and return triangle indices into the concatenated loops, as Blender's `mathutils.geometry.tessellate_polygon` does. The propeller and handle require this tessellation; a browser runtime will need a compatible implementation. Blender also recalculates face normals when creating each object, so an outside-Blender consumer must account for that step to reproduce the final Blender mesh winding.
+
 Run the integration smoke tests using Blender:
 
 ```sh
