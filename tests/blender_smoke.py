@@ -42,6 +42,16 @@ p.handle_height, p.axle_height = 50, 30
 assert bpy.ops.jdc_tools.generate_propeller() == {'FINISHED'}
 assert {obj.name for obj in bpy.context.selected_objects} == {"Propeller", "Handle and Shaft", "Pusher"}
 for obj in bpy.context.selected_objects:
+    if obj.name == "Handle and Shaft":
+        # The taper starts 10 units below the tip and follows smoothstep.
+        radii = []
+        for z in (70, 72.5, 75, 77.5, 80):
+            ring = [math.hypot(v.co.x, v.co.y) for v in obj.data.vertices
+                    if abs(v.co.z - z) < 1e-4]
+            assert ring, f"missing shaft layer at {z}"
+            radii.append(max(ring))
+        for actual, factor in zip(radii, (1, 0.9609375, 0.875, 0.7890625, 0.75)):
+            assert math.isclose(actual / radii[0], factor, rel_tol=1e-5)
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     assert all(e.is_manifold for e in bm.edges)

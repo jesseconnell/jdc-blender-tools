@@ -540,13 +540,25 @@ def make_handle_and_axle(handle, axle, radius, handle_height, axle_height, pitch
     if area < 0:
         outline.reverse()
     shoulder = [ring, list(reversed(outline))]
-    steps = max(1, math.ceil(axle_height / pitch * 72))
+    # Keep the last 10 units smooth even when the pitch needs few twist layers.
+    # Short shafts taper over their entire length, starting at full width.
+    taper_length = min(10.0, axle_height)
+    taper_start = axle_height - taper_length
+    base_steps = math.ceil(taper_start / pitch * 72)
+    taper_steps = max(12, math.ceil(taper_length / pitch * 72))
+    heights = ([taper_start * i / base_steps for i in range(base_steps)]
+               if base_steps else [])
+    heights += [taper_start + taper_length * i / taper_steps
+                for i in range(taper_steps + 1)]
+    steps = len(heights) - 1
     start = len(vertices)
-    for layer in range(steps+1):
-        z = axle_height * layer / steps
+    for z in heights:
+        t = max(0.0, min(1.0, (z - taper_start) / taper_length))
+        width = 1.0 - 0.25 * (t * t * (3.0 - 2.0 * t))
         angle = math.tau * z / pitch
         c, s = math.cos(angle), math.sin(angle)
-        vertices.extend((c*x-s*y, s*x+c*y, handle_height+z) for x,y in outline)
+        vertices.extend((width*(c*x-s*y), width*(s*x+c*y), handle_height+z)
+                        for x,y in outline)
     n = len(outline)
     mapping = list(range((len(handle)-1)*segments, len(handle)*segments)) + [start+i for i in reversed(range(n))]
     faces.extend(tuple(mapping[i] for i in tri) for tri in triangulate(shoulder))
