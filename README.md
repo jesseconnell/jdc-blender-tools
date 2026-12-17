@@ -10,6 +10,8 @@ In the 3D Viewport, open the sidebar with **N**, select **JDC Tools**, choose **
 
 Dimensions are in Blender units, interpreted as millimeters for the shaft bore: the shared shaft radius defaults to 4 units, and Shaft Pitch defaults to one full turn per 50 units of height, counterclockwise looking down the positive Z axis. Shaft Pitch and Shaft Radius also control the optional matching handle and shaft. Enable Generate Handle and Shaft and/or Generate Pusher to create the accessories at the 3D cursor. Handle Height scales the handle and pusher vertically, and Shaft Length controls the exposed twisted shaft, which tapers smoothly to 75% width over its top 10 units (or over its full length if shorter). The bore twist is independent of Vertical Rotation. For a millimeter-scale design, either treat one unit as one millimeter consistently when exporting, or configure scene and export units appropriately. Angles are displayed using Blender's angle controls. **Vertical Rotation** twists the cross-section through the height; **Profile Twist** curves the blades across their radius. Custom Twist Start controls where profile twist begins; Twist Blades Only instead uses the blade ends as its range. Resolution controls affect detail and mesh size. Some combinations cannot form a valid profile and report an error.
 
+During development, Blender's **Blender menu → System → Reload Scripts** reloads this extension's profile, geometry, and UI modules. Blender reloads the files from the installed extension directory; changes in a separate source checkout must first be copied or installed there. Existing objects are not regenerated.
+
 ## Build and share
 
 Run the rebuild script from any directory:

@@ -1,6 +1,17 @@
 """JDC Tools: independently registered tools in a shared sidebar."""
 import bpy
 from bpy.props import EnumProperty
+
+# Blender reloads this package after unregistering the enabled extension, but
+# Python otherwise retains the already imported submodules in sys.modules.
+if "propeller" in locals():
+    import importlib
+    from .propeller import shaft_profile, geometry, ui
+    importlib.reload(shaft_profile)
+    importlib.reload(geometry)
+    importlib.reload(ui)
+    importlib.reload(propeller)
+
 from . import propeller
 from .propeller.ui import draw_propeller
 
