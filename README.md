@@ -64,3 +64,5 @@ blender -b -t 1 --factory-startup --python-exit-code 1 --python tests/blender_sm
 ```
 
 The test checks registration, a few parameter combinations, closed manifold edges, nondegenerate faces, and outward volume. It does not establish printability for every parameter combination; inspect designs in Blender and your slicer before use.
+
+![Screenshot of propeller tool](extension/propeller/prop_ss.png)
